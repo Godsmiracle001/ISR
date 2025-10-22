@@ -177,16 +177,18 @@ export default function BriechUAS() {
     e.preventDefault();
     if (loginForm.password === 'dji123') {
       setIsLoggedIn(true);
-      setSelectedCamp(loginForm.camp);
       
       // Determine user role based on username
       const username = loginForm.username.toLowerCase();
       if (username.includes('overall') || username.includes('general')) {
         setUserRole('overall-admin');
+        setSelectedCamp('All'); // Overall admin sees all camps
       } else if (username.includes('admin')) {
         setUserRole('camp-admin');
+        setSelectedCamp(loginForm.camp); // Camp admin sees only their camp
       } else {
         setUserRole('pilot');
+        setSelectedCamp(loginForm.camp); // Pilot sees their camp
       }
       
       setLoginError('');
@@ -226,6 +228,9 @@ export default function BriechUAS() {
                 placeholder="Enter username"
                 required
               />
+              <p className={`text-xs mt-1 ${isDarkMode ? 'text-gray-400' : 'text-gray-500'}`}>
+                Include "overall" or "general" for overall admin, "admin" for camp admin, or anything else for pilot.
+              </p>
             </div>
             
             <div>
@@ -237,6 +242,9 @@ export default function BriechUAS() {
               >
                 {CAMPS.map(camp => <option key={camp} value={camp}>{camp}</option>)}
               </select>
+              <p className={`text-xs mt-1 ${isDarkMode ? 'text-gray-400' : 'text-gray-500'}`}>
+                For camp admins: Select your assigned camp. For overall admin: Any camp.
+              </p>
             </div>
             
             <div>
@@ -289,15 +297,25 @@ export default function BriechUAS() {
                 Logged in as: <span className="font-semibold">{loginForm.username}</span> | 
                 {userRole === 'overall-admin' ? ' Overall Admin' : ` Camp: ${selectedCamp}`}
               </div>
+              
+              {/* Role-based navigation */}
+              {userRole === 'pilot' && (
                 <Link to="/pilot" className={`px-4 py-2 rounded-lg transition ${window.location.pathname === '/pilot' ? 'bg-white text-blue-600' : isDarkMode ? 'bg-gray-700 hover:bg-gray-600' : 'bg-blue-700 hover:bg-blue-800'}`}>
                 Pilot View
                 </Link>
+              )}
+              
+              {userRole === 'camp-admin' && (
                 <Link to="/dashboard" className={`px-4 py-2 rounded-lg transition ${window.location.pathname === '/dashboard' ? 'bg-white text-blue-600' : isDarkMode ? 'bg-gray-700 hover:bg-gray-600' : 'bg-blue-700 hover:bg-blue-800'}`}>
                 Camp Dashboard
                 </Link>
+              )}
+              
+              {userRole === 'overall-admin' && (
                 <Link to="/overall-admin" className={`px-4 py-2 rounded-lg transition ${window.location.pathname === '/overall-admin' ? 'bg-white text-blue-600' : isDarkMode ? 'bg-gray-700 hover:bg-gray-600' : 'bg-blue-700 hover:bg-blue-800'}`}>
                 Overall Admin
                 </Link>
+              )}
               <button onClick={toggleDarkMode} className={`px-4 py-2 rounded-lg transition ${isDarkMode ? 'bg-yellow-600 hover:bg-yellow-700' : 'bg-gray-600 hover:bg-gray-700'}`}>
                 {isDarkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
               </button>
@@ -315,35 +333,47 @@ export default function BriechUAS() {
             <Route 
               path="/pilot" 
               element={
-                <PilotView 
-                  formData={formData}
-                  setFormData={setFormData}
-                  onSubmit={handleSubmit}
-                  isDarkMode={isDarkMode}
-                  parsedCampCoords={parsedCampCoords}
-                  missionPaths={missionPaths}
-                  setMissionPaths={setMissionPaths}
-                />
+                userRole === 'pilot' ? (
+                  <PilotView 
+                    formData={formData}
+                    setFormData={setFormData}
+                    onSubmit={handleSubmit}
+                    isDarkMode={isDarkMode}
+                    parsedCampCoords={parsedCampCoords}
+                    missionPaths={missionPaths}
+                    setMissionPaths={setMissionPaths}
+                  />
+                ) : (
+                  <Navigate to={userRole === 'overall-admin' ? '/overall-admin' : '/dashboard'} replace />
+                )
               } 
             />
             <Route 
               path="/dashboard" 
               element={
-                <CampDashboard 
-                  reports={reports}
-                  selectedCamp={selectedCamp}
-                  isDarkMode={isDarkMode}
-                />
+                userRole === 'camp-admin' ? (
+                  <CampDashboard 
+                    reports={reports}
+                    selectedCamp={selectedCamp}
+                    isDarkMode={isDarkMode}
+                  />
+                ) : (
+                  <Navigate to={userRole === 'overall-admin' ? '/overall-admin' : '/pilot'} replace />
+                )
               } 
             />
             <Route 
               path="/overall-admin" 
               element={
-                <OverallAdminDashboard 
-                  reports={reports}
-                  isDarkMode={isDarkMode}
-                  missionPaths={missionPaths}
-                />
+                userRole === 'overall-admin' ? (
+                  <OverallAdminDashboard 
+                    reports={reports}
+                    isDarkMode={isDarkMode}
+                    missionPaths={missionPaths}
+                  />
+                ) : (
+                  <Navigate to={userRole === 'camp-admin' ? '/dashboard' : '/pilot'} replace />
+                )
               } 
             />
           </Routes>
