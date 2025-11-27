@@ -1,53 +1,25 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { BrowserRouter as Router, Routes, Route, Link, Navigate } from 'react-router-dom';
 import { Moon, Sun } from 'lucide-react';
 import PilotView from './components/PilotView';
 import CampDashboard from './components/CampDashboard';
 import OverallAdminDashboard from './components/OverallAdminDashboard';
+import { login as apiLogin, fetchReports, submitReport } from './api';
 
 const CAMPS = ['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo', 'Foxtrot', 'Golf', 'Hotel', 'India', 'Juliet', 'Kilo', 'Lima', 'Mike', 'November', 'Oscar', 'Papa', 'Quebec'];
 
 export default function BriechUAS() {
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [loginError, setLoginError] = useState('');
-  const [loginForm, setLoginForm] = useState({ username: '', password: '', camp: 'Alpha' });
+  const [loginForm, setLoginForm] = useState({ username: '', password: '' });
   const [userRole, setUserRole] = useState('pilot');
   const [selectedCamp, setSelectedCamp] = useState('Alpha');
   const [isDarkMode, setIsDarkMode] = useState(false);
-  
-  const [reports, setReports] = useState([
-    {
-      id: 1,
-      date: '2025-10-13',
-      camp: 'Bravo',
-      campCoordinates: '8.397284N, 6.939217E',
-      aircraftType: 'DJI M30T RTK',
-      missionId: 'OPS-2025-10-13-001',
-      operationType: 'Routine Surveillance',
-      startTime: '09:07',
-      endTime: '16:00',
-      totalFlightTime: 175,
-      pilot: 'Alexander/Jerome',
-      observers: 'Babetee/Analysis',
-      droneModel: 'M30T RTK',
-      controllerModel: 'RM700B',
-      weather: 'Rainy',
-      temperature: 22,
-      windSpeed: 22.0,
-      maxAltitude: 500,
-      maxRange: 11006,
-      avgSpeed: 14.0,
-      batteryCycles: '358/354, 640/598',
-      photosCapture: 8,
-      videoCapture: 0,
-      status: 'Completed',
-      incidents: 0,
-      payloadUsed: 'M30T',
-      atcContact: 'Active',
-      pointsOfInterest: [],
-      incidentDetails: []
-    }
-  ]);
+
+  // API: reports are loaded from backend, not mock
+  const [reports, setReports] = useState([]);
+  const [loadingReports, setLoadingReports] = useState(false);
+  const [reportError, setReportError] = useState('');
 
   const [formData, setFormData] = useState({
     camp: 'Alpha',
@@ -95,6 +67,14 @@ export default function BriechUAS() {
     avgSpeed: '',
     hoverTime: '',
     batteryCycles: '',
+    leftBatteryTemp: '',
+    leftBatteryVoltage: '',
+    leftBatteryCycles: '',
+    leftBatteryStorageDays: '',
+    rightBatteryTemp: '',
+    rightBatteryVoltage: '',
+    rightBatteryCycles: '',
+    rightBatteryStorageDays: '',
     photosCapture: '',
     videoCapture: '',
     
@@ -111,6 +91,7 @@ export default function BriechUAS() {
     incidentDetails: []
   });
 
+  // Parse camp coords stays as is
   const parsedCampCoords = useMemo(() => {
     // Accept formats like "8.397284N, 6.939217E" or raw "8.397284, 6.939217"
     const raw = (formData.campCoordinates || '').trim();
@@ -134,76 +115,87 @@ export default function BriechUAS() {
     return { lat, lon };
   }, [formData.campCoordinates]);
 
-  // mission paths gathered from imported GeoJSON (LineStrings)
+  // Keep missionPaths state as is
   const [missionPaths, setMissionPaths] = useState([]);
 
-  const handleSubmit = () => {
-    if (!formData.pilot || !formData.startTime || !formData.endTime) {
-      alert('Please fill in all required fields');
-      return;
-    }
-    
-    const newReport = {
-      id: reports.length + 1,
-      ...formData,
-      totalFlightTime: parseInt(formData.totalFlightTime) || 0,
-      temperature: parseFloat(formData.temperature) || 0,
-      windSpeed: parseFloat(formData.windSpeed) || 0,
-      maxAltitude: parseInt(formData.maxAltitude) || 0,
-      maxRange: parseInt(formData.maxRange) || 0,
-      avgSpeed: parseFloat(formData.avgSpeed) || 0,
-      photosCapture: parseInt(formData.photosCapture) || 0,
-      videoCapture: parseInt(formData.videoCapture) || 0,
-      incidents: formData.incidentDetails.length
-    };
-    
-    setReports([...reports, newReport]);
-    alert('Mission report submitted successfully!');
-    
-    setFormData({
-      camp: 'Alpha', campCoordinates: '', aircraftType: 'DJI M30T', missionId: '', operationType: 'Routine Surveillance',
-      date: new Date().toISOString().split('T')[0], startTime: '', endTime: '', totalFlightTime: '', pilot: '', observers: '',
-      droneModel: 'M30T RTK', controllerModel: 'RM700B', airframeInspected: false, propellersSecure: false, batteryCharged: false,
-      compassCalibrated: false, gpsLock: false, payloadTested: false, weatherChecked: false, atcCoordination: false,
-      commsExtended: false, detectAvoid: false, alternateSites: false, notamsReviewed: false, airspaceApproval: false,
-      weather: 'Clear', temperature: '', windSpeed: '', visibility: '', hazards: '', objective: '', plannedRoute: '',
-      payloadUsed: '', commsMethod: '', atcContact: '', maxAltitude: '', maxRange: '', avgSpeed: '', hoverTime: '',
-      batteryCycles: '', photosCapture: '', videoCapture: '', status: 'Completed', objectivesMet: '', actionableIntel: '',
-      recommendations: '', lessonsLearned: '', suggestions: '', pointsOfInterest: [], incidents: 0, incidentDetails: []
-    });
-  };
-
-  const handleLogin = (e) => {
+  // LOGIN: use backend
+  const handleLogin = async (e) => {
     e.preventDefault();
-    if (loginForm.password === 'dji123') {
+    setLoginError('');
+    try {
+      const user = await apiLogin(loginForm);
       setIsLoggedIn(true);
-      
-      // Determine user role based on username
-      const username = loginForm.username.toLowerCase();
-      if (username.includes('overall') || username.includes('general')) {
-        setUserRole('overall-admin');
-        setSelectedCamp('All'); // Overall admin sees all camps
-      } else if (username.includes('admin')) {
-        setUserRole('camp-admin');
-        setSelectedCamp(loginForm.camp); // Camp admin sees only their camp
-      } else {
-        setUserRole('pilot');
-        setSelectedCamp(loginForm.camp); // Pilot sees their camp
-      }
-      
+      setUserRole(user.role);
+      setSelectedCamp(user.camp);
       setLoginError('');
-    } else {
-      setLoginError('Invalid password. Default password is dji123');
+      fetchAllReports(user.camp);
+    } catch (err) {
+      setLoginError(err && err.message ? err.message : String(err));
+      setIsLoggedIn(false);
     }
   };
 
+  // Reports loading
+  const fetchAllReports = async (campOverride) => {
+    setLoadingReports(true);
+    setReportError('');
+    try {
+      const camp = campOverride || selectedCamp;
+      const result = await fetchReports({ camp });
+      setReports(result);
+    } catch (err) {
+      setReportError('Failed to load reports: ' + (err?.message || err));
+      setReports([]);
+    } finally {
+      setLoadingReports(false);
+    }
+  };
+
+  // Refetch on camp change
+  useEffect(() => {
+    if (isLoggedIn && (userRole === 'camp-admin' || userRole === 'overall-admin')) {
+      fetchAllReports(selectedCamp);
+    }
+    // eslint-disable-next-line
+  }, [selectedCamp, isLoggedIn, userRole]);
+
+  // LOGOUT stays as is
   const handleLogout = () => {
     setIsLoggedIn(false);
-    setLoginForm({ username: '', password: '', camp: 'Alpha' });
+    setLoginForm({ username: '', password: '' });
     setUserRole('pilot');
     setSelectedCamp('Alpha');
   };
 
+  // REPORT SUBMIT
+  const handleSubmit = async () => {
+    if (!formData.pilot || !formData.startTime || !formData.endTime) {
+      alert('Please fill in all required fields');
+      return;
+    }
+    try {
+      await submitReport({ ...formData });
+      alert('Mission report submitted successfully!');
+      fetchAllReports();
+      setFormData({
+        camp: 'Alpha', campCoordinates: '', aircraftType: 'DJI M30T', missionId: '', operationType: 'Routine Surveillance',
+        date: new Date().toISOString().split('T')[0], startTime: '', endTime: '', totalFlightTime: '', pilot: '', observers: '',
+        droneModel: 'M30T RTK', controllerModel: 'RM700B', airframeInspected: false, propellersSecure: false, batteryCharged: false,
+        compassCalibrated: false, gpsLock: false, payloadTested: false, weatherChecked: false, atcCoordination: false,
+        commsExtended: false, detectAvoid: false, alternateSites: false, notamsReviewed: false, airspaceApproval: false,
+        weather: 'Clear', temperature: '', windSpeed: '', visibility: '', hazards: '', objective: '', plannedRoute: '',
+        payloadUsed: '', commsMethod: '', atcContact: '', maxAltitude: '', maxRange: '', avgSpeed: '', hoverTime: '',
+        batteryCycles: '', leftBatteryTemp: '', leftBatteryVoltage: '', leftBatteryCycles: '', leftBatteryStorageDays: '',
+        rightBatteryTemp: '', rightBatteryVoltage: '', rightBatteryCycles: '', rightBatteryStorageDays: '',
+        photosCapture: '', videoCapture: '', status: 'Completed', objectivesMet: '', actionableIntel: '',
+        recommendations: '', lessonsLearned: '', suggestions: '', pointsOfInterest: [], incidents: 0, incidentDetails: []
+      });
+    } catch (err) {
+      alert('Failed to submit: ' + (err?.message || err));
+    }
+  };
+
+  // toggleDarkMode remains unchanged
   const toggleDarkMode = () => {
     setIsDarkMode(!isDarkMode);
   };
@@ -225,25 +217,11 @@ export default function BriechUAS() {
                 value={loginForm.username} 
                 onChange={(e) => setLoginForm({ ...loginForm, username: e.target.value })}
                 className={`w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 ${isDarkMode ? 'bg-gray-700 border-gray-600 text-white' : 'border-gray-300'}`}
-                placeholder="Enter username"
+                placeholder="e.g. dji_alpha, dji_bravo, dji_quebec, dji_overall"
                 required
               />
               <p className={`text-xs mt-1 ${isDarkMode ? 'text-gray-400' : 'text-gray-500'}`}>
-                Include "overall" or "general" for overall admin, "admin" for camp admin, or anything else for pilot.
-              </p>
-            </div>
-            
-            <div>
-              <label className={`block text-sm font-medium mb-2 ${isDarkMode ? 'text-gray-300' : 'text-gray-700'}`}>Camp</label>
-              <select 
-                value={loginForm.camp} 
-                onChange={(e) => setLoginForm({ ...loginForm, camp: e.target.value })}
-                className={`w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 ${isDarkMode ? 'bg-gray-700 border-gray-600 text-white' : 'border-gray-300'}`}
-              >
-                {CAMPS.map(camp => <option key={camp} value={camp}>{camp}</option>)}
-              </select>
-              <p className={`text-xs mt-1 ${isDarkMode ? 'text-gray-400' : 'text-gray-500'}`}>
-                For camp admins: Select your assigned camp. For overall admin: Any camp.
+                Use dji_alpha - dji_quebec for camp admins, dji_overall for overall admin.
               </p>
             </div>
             
@@ -275,7 +253,7 @@ export default function BriechUAS() {
           
           <div className={`mt-6 text-center text-sm ${isDarkMode ? 'text-gray-400' : 'text-gray-500'}`}>
             <p>Default password: <span className="font-mono bg-gray-100 px-2 py-1 rounded">dji123</span></p>
-            <p className="mt-2">For overall admin access, use username containing "overall" or "general"</p>
+            <p className="mt-2">Camp admins: dji_alpha - dji_quebec. Overall admin: dji_overall.</p>
           </div>
         </div>
       </div>
@@ -306,15 +284,25 @@ export default function BriechUAS() {
               )}
               
               {userRole === 'camp-admin' && (
-                <Link to="/dashboard" className={`px-4 py-2 rounded-lg transition ${window.location.pathname === '/dashboard' ? 'bg-white text-blue-600' : isDarkMode ? 'bg-gray-700 hover:bg-gray-600' : 'bg-blue-700 hover:bg-blue-800'}`}>
-                Camp Dashboard
-                </Link>
+                <>
+                  <Link to="/dashboard" className={`px-4 py-2 rounded-lg transition ${window.location.pathname === '/dashboard' ? 'bg-white text-blue-600' : isDarkMode ? 'bg-gray-700 hover:bg-gray-600' : 'bg-blue-700 hover:bg-blue-800'}`}>
+                    Camp Dashboard
+                  </Link>
+                  <Link to="/report" className={`px-4 py-2 rounded-lg transition ${window.location.pathname === '/report' ? 'bg-white text-blue-600' : isDarkMode ? 'bg-gray-700 hover:bg-gray-600' : 'bg-blue-700 hover:bg-blue-800'}`}>
+                    New ISR Report
+                  </Link>
+                </>
               )}
               
               {userRole === 'overall-admin' && (
-                <Link to="/overall-admin" className={`px-4 py-2 rounded-lg transition ${window.location.pathname === '/overall-admin' ? 'bg-white text-blue-600' : isDarkMode ? 'bg-gray-700 hover:bg-gray-600' : 'bg-blue-700 hover:bg-blue-800'}`}>
-                Overall Admin
-                </Link>
+                <>
+                  <Link to="/overall-admin" className={`px-4 py-2 rounded-lg transition ${window.location.pathname === '/overall-admin' ? 'bg-white text-blue-600' : isDarkMode ? 'bg-gray-700 hover:bg-gray-600' : 'bg-blue-700 hover:bg-blue-800'}`}>
+                    Overall Admin
+                  </Link>
+                  <Link to="/report" className={`px-4 py-2 rounded-lg transition ${window.location.pathname === '/report' ? 'bg-white text-blue-600' : isDarkMode ? 'bg-gray-700 hover:bg-gray-600' : 'bg-blue-700 hover:bg-blue-800'}`}>
+                    New ISR Report
+                  </Link>
+                </>
               )}
               <button onClick={toggleDarkMode} className={`px-4 py-2 rounded-lg transition ${isDarkMode ? 'bg-yellow-600 hover:bg-yellow-700' : 'bg-gray-600 hover:bg-gray-700'}`}>
                 {isDarkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
@@ -356,6 +344,8 @@ export default function BriechUAS() {
                     reports={reports}
                     selectedCamp={selectedCamp}
                     isDarkMode={isDarkMode}
+                    loadingReports={loadingReports}
+                    reportError={reportError}
                   />
                 ) : (
                   <Navigate to={userRole === 'overall-admin' ? '/overall-admin' : '/pilot'} replace />
@@ -370,11 +360,32 @@ export default function BriechUAS() {
                     reports={reports}
                     isDarkMode={isDarkMode}
                     missionPaths={missionPaths}
+                    loadingReports={loadingReports}
+                    reportError={reportError}
                   />
                 ) : (
                   <Navigate to={userRole === 'camp-admin' ? '/dashboard' : '/pilot'} replace />
                 )
               } 
+            />
+            <Route
+              path="/report"
+              element={
+                (userRole === 'camp-admin' || userRole === 'overall-admin') ? (
+                  <PilotView
+                    formData={formData}
+                    setFormData={setFormData}
+                    onSubmit={handleSubmit}
+                    isDarkMode={isDarkMode}
+                    parsedCampCoords={parsedCampCoords}
+                    missionPaths={missionPaths}
+                    setMissionPaths={setMissionPaths}
+                    lockedCamp={selectedCamp}
+                  />
+                ) : (
+                  <Navigate to={userRole === 'pilot' ? '/pilot' : '/dashboard'} replace />
+                )
+              }
             />
           </Routes>
           </div>

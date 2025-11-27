@@ -17,7 +17,8 @@ export default function PilotView({
   isDarkMode, 
   parsedCampCoords,
   missionPaths,
-  setMissionPaths 
+  setMissionPaths,
+  lockedCamp
 }) {
   const [currentStep, setCurrentStep] = useState(1);
 
@@ -123,10 +124,14 @@ export default function PilotView({
               <h3 className={`text-xl font-bold border-b pb-2 ${isDarkMode ? 'text-white border-gray-600' : 'text-gray-800 border-gray-300'}`}>Mission Details</h3>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">Camp Name *</label>
-                  <select value={formData.camp} onChange={(e) => setFormData({ ...formData, camp: e.target.value })} className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500">
-                    {CAMPS.map(camp => <option key={camp} value={camp}>{camp}</option>)}
-                  </select>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">Camp *</label>
+                  {lockedCamp ? (
+                    <input type="text" value={lockedCamp} readOnly className="w-full px-4 py-2 border border-gray-300 rounded-lg bg-gray-100" />
+                  ) : (
+                    <select value={formData.camp} onChange={(e) => setFormData({ ...formData, camp: e.target.value })} className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500">
+                      {CAMPS.map(camp => <option key={camp} value={camp}>{camp}</option>)}
+                    </select>
+                  )}
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-2">Camp Coordinates</label>
@@ -297,6 +302,51 @@ export default function PilotView({
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-2">Battery Cycles Used</label>
                   <input type="text" value={formData.batteryCycles} onChange={(e) => setFormData({ ...formData, batteryCycles: e.target.value })} className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500" placeholder="358/354, 640/598" />
+                </div>
+                <div className="md:col-span-2">
+                  <h4 className="text-md font-semibold text-gray-700">Battery Health</h4>
+                </div>
+                <div className="bg-gray-50 p-4 rounded-lg border">
+                  <h5 className="font-semibold text-gray-700 mb-3">Left Battery</h5>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">Temperature (°C)</label>
+                      <input type="number" step="0.1" value={formData.leftBatteryTemp} onChange={(e) => setFormData({ ...formData, leftBatteryTemp: e.target.value })} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500" placeholder="30.4" />
+                    </div>
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">Voltage (V)</label>
+                      <input type="number" step="0.01" value={formData.leftBatteryVoltage} onChange={(e) => setFormData({ ...formData, leftBatteryVoltage: e.target.value })} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500" placeholder="25.23" />
+                    </div>
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">Cycle Count</label>
+                      <input type="number" value={formData.leftBatteryCycles} onChange={(e) => setFormData({ ...formData, leftBatteryCycles: e.target.value })} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500" placeholder="501" />
+                    </div>
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">Storage Days at High SOC</label>
+                      <input type="number" value={formData.leftBatteryStorageDays} onChange={(e) => setFormData({ ...formData, leftBatteryStorageDays: e.target.value })} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500" placeholder="151" />
+                    </div>
+                  </div>
+                </div>
+                <div className="bg-gray-50 p-4 rounded-lg border">
+                  <h5 className="font-semibold text-gray-700 mb-3">Right Battery</h5>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">Temperature (°C)</label>
+                      <input type="number" step="0.1" value={formData.rightBatteryTemp} onChange={(e) => setFormData({ ...formData, rightBatteryTemp: e.target.value })} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500" placeholder="29.8" />
+                    </div>
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">Voltage (V)</label>
+                      <input type="number" step="0.01" value={formData.rightBatteryVoltage} onChange={(e) => setFormData({ ...formData, rightBatteryVoltage: e.target.value })} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500" placeholder="25.27" />
+                    </div>
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">Cycle Count</label>
+                      <input type="number" value={formData.rightBatteryCycles} onChange={(e) => setFormData({ ...formData, rightBatteryCycles: e.target.value })} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500" placeholder="495" />
+                    </div>
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">Storage Days at High SOC</label>
+                      <input type="number" value={formData.rightBatteryStorageDays} onChange={(e) => setFormData({ ...formData, rightBatteryStorageDays: e.target.value })} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500" placeholder="155" />
+                    </div>
+                  </div>
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-2">Photos Captured</label>
